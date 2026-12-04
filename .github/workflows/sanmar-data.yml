@@ -1,0 +1,67 @@
+# Wild Texas Embroidery: SanMar data for the website, refreshed every hour and published with GitHub Pages.
+#   site/inventory.json        stock for the "Stock check" box on apparel pages
+#   site/catalog/<STYLE>.json  colors, photos, swatches and stock for the color picker
+# One-time setup:
+#   Repo settings > Secrets and variables > Actions: add SANMAR_SFTP_USER and SANMAR_SFTP_PASSWORD.
+#   Repo settings > Pages: Source = GitHub Actions.
+name: SanMar data
+on:
+  schedule: [{cron: "17 * * * *"}]
+  workflow_dispatch:
+permissions: {contents: write, pages: write, id-token: write}
+concurrency: {group: pages, cancel-in-progress: true}
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    environment: {name: github-pages}
+    steps:
+      - uses: actions/checkout@v5
+      # GitHub pauses hourly jobs in a public repo after 60 days with no commits.
+      # Once a month this adds an empty commit so the job keeps running.
+      - name: Keep the hourly job on
+        if: github.event_name == 'schedule'
+        run: |
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 2592000 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Keep the hourly SanMar job on"
+            git push
+          fi
+      # Until the SanMar login is saved in the repo secrets, stop here quietly instead of failing every hour.
+      - name: Check the SanMar login is saved
+        id: login
+        run: |
+          if [ -z "$U" ] || [ -z "$P" ]; then
+            echo "::warning::The SanMar login is not saved in the repo secrets yet, so there is nothing to update."
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          U: ${{ secrets.SANMAR_SFTP_USER }}
+          P: ${{ secrets.SANMAR_SFTP_PASSWORD }}
+      - if: steps.login.outputs.ok == '1'
+        uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - if: steps.login.outputs.ok == '1'
+        run: pip install paramiko==3.5.0
+      - if: steps.login.outputs.ok == '1'
+        id: day
+        run: echo "d=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      # SanMar rebuilds the big product file once a night; download it once a day, not every hour.
+      - if: steps.login.outputs.ok == '1'
+        uses: actions/cache@v4
+        with: {path: sdl, key: "sanmar-sdl-${{ steps.day.outputs.d }}"}
+      - if: steps.login.outputs.ok == '1'
+        run: |
+          mkdir -p site
+          python sync_catalog.py --sdl-cache sdl/SanMar_SDL_N.csv --save-dip dip.txt --out site/catalog
+          python sync_inventory.py --dip dip.txt --out site/inventory.json
+        env:
+          SANMAR_SFTP_USER: ${{ secrets.SANMAR_SFTP_USER }}
+          SANMAR_SFTP_PASSWORD: ${{ secrets.SANMAR_SFTP_PASSWORD }}
+      - if: steps.login.outputs.ok == '1'
+        uses: actions/upload-pages-artifact@v3
+        with: {path: site}
+      - if: steps.login.outputs.ok == '1'
+        uses: actions/deploy-pages@v5
