@@ -39,7 +39,23 @@
     'outdoor-research-grid-soft-shell-jacket-mens-custom-embroidered':'OR322264',
     'outdoor-research-grid-soft-shell-jacket-womens-custom-embroidered':'OR322265',
     'champion-reverse-weave-hoodie-custom-embroidered':'S101','champion-reverse-weave-crewneck-custom-embroidered':'S149',
-    'gildan-softstyle-crewneck-custom-embroidered':'SF000','gildan-softstyle-midweight-pullover-hoodie-custom-embroidered':'SF500'
+    'gildan-softstyle-crewneck-custom-embroidered':'SF000','gildan-softstyle-midweight-pullover-hoodie-custom-embroidered':'SF500',
+    /* added Dec 4, 2026 from the Dec 1 spreadsheet */
+    'richardson-356-five-panel-relaxed-gramps-custom-cap':'356','richardson-112fpc-five-panel-champ-trucker-custom-cap':'112FPC',
+    'sport-tek-yp-classics-stc39-retro-trucker-custom-cap':'STC39','sport-tek-yp-classics-stc54-retro-trucker-five-panel-custom-cap':'STC54',
+    'sport-tek-yp-classics-stc38-five-panel-classic-trucker-custom-cap':'STC38',
+    'port-authority-cp90-knit-beanie-custom':'CP90','port-authority-cp90l-fleece-lined-knit-beanie-custom':'CP90L',
+    'port-authority-core-soft-shell-jacket-mens-custom-embroidered':'J317','port-authority-core-soft-shell-jacket-womens-custom-embroidered':'L317',
+    'port-authority-tall-core-soft-shell-jacket-mens-custom-embroidered':'TLJ317',
+    'carhartt-gilliam-vest-mens-custom-embroidered':'CT102286','carhartt-gilliam-vest-womens-custom-embroidered':'CT104315',
+    'port-authority-puffy-vest-mens-custom-embroidered':'J709','port-authority-puffy-vest-womens-custom-embroidered':'L709',
+    'carhartt-montana-rugged-flex-duck-vest-mens-custom-embroidered':'CT106433',
+    'port-company-core-fleece-crewneck-sweatshirt-custom-embroidered':'PC78','port-company-core-fleece-pullover-hoodie-custom-embroidered':'PC78H',
+    'cornerstone-tough-fleece-quarter-zip-job-shirt-custom-embroidered':'CSF635',
+    'carhartt-rain-defender-paxton-hooded-zip-mock-sweatshirt-mens-custom-embroidered':'CT100617',
+    'carhartt-force-sun-defender-short-sleeve-shirt-custom-embroidered':'CT107107','carhartt-force-sun-defender-long-sleeve-shirt-custom-embroidered':'CT107106',
+    'cornerstone-short-sleeve-select-ripstop-shirt-custom-embroidered':'CSW175','cornerstone-long-sleeve-select-tactical-shirt-custom-embroidered':'CSW176',
+    'eddie-bauer-short-sleeve-performance-fishing-shirt-custom-embroidered':'EB602','eddie-bauer-long-sleeve-performance-fishing-shirt-custom-embroidered':'EB600'
   };
   /* camo-only listings show only camo colors */
   var ONLY={'yp-classics-6006-camo-custom-cap':/camo/i,'yp-classics-6006-custom-cap':/^(?!.*camo)/i};
@@ -78,7 +94,7 @@
   /* ---------- product page ---------- */
   var slug=slugOf(), style=MAP[slug];
   if(!style||!/\/product\//.test(location.pathname)) return;
-  var isCap=/-custom-cap$/.test(slug), unit=isCap?'caps':'pieces', one=isCap?'cap':'piece';
+  var isBeanie=/-beanie-custom$/.test(slug), isCap=isBeanie||/-custom-cap$/.test(slug), unit=isCap?(isBeanie?'beanies':'caps'):'pieces', one=isCap?(isBeanie?'beanie':'cap'):'piece';
   var data=null, lines=[], cur=-1, ui=null, mainImg0=null, lo=isCap?25:5, hi=isCap?500:250;
 
   function rng(n){var m=/^(\d+)(?:-(\d+))?\s+(caps|pieces)\b/i.exec(n||'');return m?{min:+m[1],max:m[2]?+m[2]:+m[1]}:null;}
@@ -93,7 +109,7 @@
     var t=total(), out=[];
     if(!lines.length) out.push('Pick at least one color.');
     lines.forEach(function(l){var c=data.colors[l.c];
-      if(isCap&&(+l.q||0)<PER_COLOR) out.push(c.n+' needs at least '+PER_COLOR+' caps.');
+      if(isCap&&(+l.q||0)<PER_COLOR) out.push(c.n+' needs at least '+PER_COLOR+' '+unit+'.');
       if(!isCap&&tot(l.s)<1) out.push('Add sizes for '+c.n+'.');});
     if(lines.length&&t<lo) out.push('Add '+(lo-t)+' more '+(lo-t===1?one:unit)+' to reach the '+lo+' '+one+' minimum.');
     if(t>hi) out.push('That is over '+hi+' '+unit+'. For bigger orders, send a special request.');
@@ -127,7 +143,7 @@
       top.appendChild(sw); top.appendChild(el('span','wte-pk-name',c.n));
       if(isCap){
         var q=el('input','wte-pk-q'); q.type='number'; q.min=PER_COLOR; q.max=hi; q.step=1; q.inputMode='numeric'; q.value=l.q;
-        q.setAttribute('aria-label','How many '+c.n+' caps');
+        q.setAttribute('aria-label','How many '+c.n+' '+unit);
         q.addEventListener('input',function(){l.q=parseInt(q.value,10)||0;sync(false);});
         q.addEventListener('blur',function(){if(l.q<PER_COLOR){l.q=PER_COLOR;q.value=PER_COLOR;}sync(false);});
         top.appendChild(q);
@@ -203,7 +219,7 @@
       sw.appendChild(b);
     });
     box.appendChild(sw);
-    box.appendChild(el('p','wte-pk-help',isCap?('Tap each color you want. At least '+PER_COLOR+' caps per color, '+lo+' caps total.'):('Tap each color you want, then enter how many of each size. '+lo+' piece minimum, mix colors and sizes.')));
+    box.appendChild(el('p','wte-pk-help',isCap?('Tap each color you want. At least '+PER_COLOR+' '+unit+' per color, '+lo+' '+unit+' total.'):('Tap each color you want, then enter how many of each size. '+lo+' piece minimum, mix colors and sizes.')));
     var ln=el('div','wte-pk-lines'), tt=el('p','wte-pk-tot'), er=el('p','wte-pk-err'); er.setAttribute('role','alert');
     box.appendChild(ln); box.appendChild(tt); box.appendChild(er);
     at.parentNode.insertBefore(box,at);
