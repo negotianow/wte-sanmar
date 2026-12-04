@@ -1,0 +1,253 @@
+<script id="wte-picker">
+/* Wild Texas: color picker (owner request Dec 3, 2026).
+   Runs only on product pages whose style has SanMar color data (catalog/<STYLE>.json).
+   Caps: pick colors, at least 5 per color, 25 caps total. Apparel: pick colors and sizes, 5 pieces total.
+   Tapping a color shows that color in the main photo. The total becomes the cart quantity, Add to cart
+   waits until the picks are valid, and the color breakdown fills the colors box at checkout.
+   No data for a style (or no WTE_CATALOG_BASE) = the page works exactly as before. */
+(function(){
+  var BASE=window.WTE_CATALOG_BASE||'';
+  if(!BASE) return;
+  var MAP={
+    'richardson-112-custom-cap':'112','richardson-112fpr-five-panel-rope-custom-cap':'112FPR',
+    'richardson-112pfp-printed-five-panel-custom-cap':'112PFP','richardson-168-seven-panel-custom-cap':'168',
+    'richardson-168p-seven-panel-camo-custom-cap':'168P','richardson-220-relaxed-performance-custom-cap':'220',
+    'richardson-256-umpqua-rope-custom-cap':'256','richardson-256p-umpqua-rope-camo-custom-cap':'256P',
+    'richardson-258-five-panel-rope-custom-cap':'258','richardson-323fpc-custom-cap':'323FPC',
+    'richardson-355-laser-perforated-rope-custom-cap':'355','yp-classics-6006-custom-cap':'6006',
+    'yp-classics-6006-camo-custom-cap':'6006','yp-classics-6506-custom-cap':'6506','otto-31-069-custom-cap':'31-069',
+    'comfort-colors-ring-spun-crewneck-custom-embroidered':'1566','comfort-colors-ring-spun-hoodie-custom-embroidered':'1567',
+    'gildan-heavy-blend-quarter-zip-sweatshirt-mens-custom-embroidered':'18810',
+    'carhartt-rain-defender-paxton-heavyweight-hoodie-mens-custom-embroidered':'CT100615',
+    'carhartt-midweight-crewneck-mens-custom-embroidered':'CTK124',
+    'district-vit-fleece-modest-crop-hoodie-womens-custom-embroidered':'DT6101',
+    'district-vit-fleece-modest-crop-half-zip-womens-custom-embroidered':'DT6111',
+    'district-mellofleece-hoodie-custom-embroidered':'DT6700','district-mellofleece-crew-custom-embroidered':'DT6704',
+    'sport-tek-super-heavyweight-crewneck-custom-embroidered':'F280','sport-tek-super-heavyweight-pullover-hoodie-custom-embroidered':'F281',
+    'port-authority-core-soft-shell-vest-mens-custom-embroidered':'J325',
+    'port-authority-torrent-waterproof-hooded-jacket-mens-custom-embroidered':'J333',
+    'port-authority-core-soft-shell-vest-womens-custom-embroidered':'L325',
+    'port-authority-torrent-waterproof-hooded-jacket-womens-custom-embroidered':'L333',
+    'mercer-mettle-comfort-soft-shell-jacket-mens-custom-embroidered':'MM7104',
+    'mercer-mettle-comfort-soft-shell-jacket-womens-custom-embroidered':'MM7105',
+    'mercer-mettle-puffy-jacket-mens-custom-embroidered':'MM7210','mercer-mettle-puffy-vest-mens-custom-embroidered':'MM7214',
+    'mercer-mettle-puffy-vest-hooded-womens-custom-embroidered':'MM7217',
+    'the-north-face-castle-valley-triclimate-3-in-1-jacket-womens-custom-embroidered':'NF0A8FQG',
+    'the-north-face-castle-valley-triclimate-3-in-1-jacket-mens-custom-embroidered':'NF0A8FQH',
+    'the-north-face-iron-drift-quilted-vest-mens-custom-embroidered':'NF0A8JEW',
+    'the-north-face-iron-drift-quilted-vest-womens-custom-embroidered':'NF0A8JF0',
+    'outdoor-research-grid-soft-shell-jacket-mens-custom-embroidered':'OR322264',
+    'outdoor-research-grid-soft-shell-jacket-womens-custom-embroidered':'OR322265',
+    'champion-reverse-weave-hoodie-custom-embroidered':'S101','champion-reverse-weave-crewneck-custom-embroidered':'S149',
+    'gildan-softstyle-crewneck-custom-embroidered':'SF000','gildan-softstyle-midweight-pullover-hoodie-custom-embroidered':'SF500'
+  };
+  /* camo-only listings show only camo colors */
+  var ONLY={'yp-classics-6006-camo-custom-cap':/camo/i,'yp-classics-6006-custom-cap':/^(?!.*camo)/i};
+  var PICKS='wte_picks_v1', BC='wteBackupColors', SITE='XfL8iE7FLKz4wFsDfOod';
+  var PER_COLOR=5, HOVER=!!(window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine)').matches);
+  function $(s,r){return (r||document).querySelector(s);}
+  function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
+  function get(k,store){try{return JSON.parse((store||localStorage).getItem(k))||null;}catch(e){return null;}}
+  function put(k,v,store){try{(store||localStorage).setItem(k,JSON.stringify(v));}catch(e){}}
+  function slugOf(p){var m=/\/product\/([^\/?#]+)/.exec(p||location.pathname);return m?decodeURIComponent(m[1]):'';}
+  function setVal(i,v){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,String(v));i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));}
+  function cart(){var c=get('cart_details_'+SITE);return c&&Array.isArray(c.products)?c.products:[];}
+  function inCart(s){return cart().some(function(l){return l.slug===s;});}
+
+  /* ---------- checkout: put the picked colors into the colors box ---------- */
+  function summary(){
+    var P=get(PICKS)||{}, live=cart().map(function(l){return l.slug;}), col=[], siz=[];
+    Object.keys(P).forEach(function(s){
+      if(live.length&&live.indexOf(s)<0) return;
+      var p=P[s]; if(!p||!p.l||!p.l.length) return;
+      col.push(p.t+': '+p.l.map(function(x){return x.n+' '+(x.q!=null?x.q:tot(x.s));}).join(', '));
+      if(p.u!=='caps') siz.push(p.t+': '+p.l.map(function(x){return x.n+' ('+Object.keys(x.s).filter(function(z){return x.s[z]>0;}).map(function(z){return x.s[z]+' '+z;}).join(', ')+')';}).join('; '));
+    });
+    return {c:col.join('\n'),s:siz.join('\n')};
+  }
+  function tot(o){var t=0;for(var k in o)t+=+o[k]||0;return t;}
+  function fillCheckout(){
+    var sm=summary(); if(!sm.c) return;
+    var v=get(BC,sessionStorage)||{colors:'',backup:'',sizes:''};
+    if(!v.colors||v.auto){v.colors=sm.c;v.auto=1;}
+    if(sm.s&&(!v.sizes||v.auto)) v.sizes=sm.s;
+    put(BC,v,sessionStorage);
+  }
+  if(/checkout|sOfdCZmogwpSGqZb4DxY/.test(location.pathname)) fillCheckout();
+
+  /* ---------- product page ---------- */
+  var slug=slugOf(), style=MAP[slug];
+  if(!style||!/\/product\//.test(location.pathname)) return;
+  var isCap=/-custom-cap$/.test(slug), unit=isCap?'caps':'pieces', one=isCap?'cap':'piece';
+  var data=null, lines=[], cur=-1, ui=null, mainImg0=null, lo=isCap?25:5, hi=isCap?500:250;
+
+  function rng(n){var m=/^(\d+)(?:-(\d+))?\s+(caps|pieces)\b/i.exec(n||'');return m?{min:+m[1],max:m[2]?+m[2]:+m[1]}:null;}
+  function limits(){
+    var s=[].slice.call(document.querySelectorAll('select.variant-dropdown')).filter(function(s){return s.options.length&&[].every.call(s.options,function(o){return rng(o.text);});})[0];
+    if(!s) return; var R=[].map.call(s.options,function(o){return rng(o.text);});
+    lo=Math.min.apply(null,R.map(function(r){return r.min;})); hi=Math.max.apply(null,R.map(function(r){return r.max;}));
+  }
+  function avail(c){return c.sizes.some(function(z){return z[1]!=='out';});}
+  function total(){return lines.reduce(function(a,l){return a+(isCap?(+l.q||0):tot(l.s));},0);}
+  function problems(){
+    var t=total(), out=[];
+    if(!lines.length) out.push('Pick at least one color.');
+    lines.forEach(function(l){var c=data.colors[l.c];
+      if(isCap&&(+l.q||0)<PER_COLOR) out.push(c.n+' needs at least '+PER_COLOR+' caps.');
+      if(!isCap&&tot(l.s)<1) out.push('Add sizes for '+c.n+'.');});
+    if(lines.length&&t<lo) out.push('Add '+(lo-t)+' more '+(lo-t===1?one:unit)+' to reach the '+lo+' '+one+' minimum.');
+    if(t>hi) out.push('That is over '+hi+' '+unit+'. For bigger orders, send a special request.');
+    return out;
+  }
+  function photo(c){
+    var im=$('.product-detail-container .hl-product-image'); if(!im) return;
+    if(mainImg0==null) mainImg0=im.getAttribute('src');
+    var u=c&&c.img?c.img:mainImg0; if(!u) return;
+    if(im.getAttribute('src')!==u){im.removeAttribute('srcset');im.setAttribute('src',u);}
+  }
+  function swatchBg(b,c){
+    if(c.sw){var i=el('img');i.alt='';i.loading='lazy';i.src=c.sw;i.onerror=function(){if(c.img&&i.src!==c.img)i.src=c.img;else i.remove();};b.appendChild(i);}
+    else if(c.img){var j=el('img');j.alt='';j.loading='lazy';j.src=c.img;b.appendChild(j);}
+  }
+  function preview(i){cur=i;photo(data.colors[i]);
+    ui.cur.textContent=data.colors[i].n+(avail(data.colors[i])?'':' (out of stock)');
+    [].forEach.call(ui.sw.children,function(b,k){b.classList.toggle('on',k===i);b.setAttribute('aria-pressed',k===i?'true':'false');});
+  }
+  function add(i){
+    var c=data.colors[i]; if(!avail(c)) return;
+    var hit=lines.filter(function(l){return l.c===i;})[0];
+    if(!hit){hit=isCap?{c:i,q:PER_COLOR}:{c:i,s:{}};lines.push(hit);}
+    draw(); var inp=ui.lines.querySelector('[data-c="'+i+'"] input:not([disabled])'); if(inp) inp.focus();
+  }
+  function draw(){
+    ui.lines.innerHTML='';
+    lines.forEach(function(l,n){
+      var c=data.colors[l.c], row=el('div','wte-pk-line'); row.setAttribute('data-c',l.c);
+      var top=el('div','wte-pk-lt'), sw=el('span','wte-pk-dot'); swatchBg(sw,c);
+      top.appendChild(sw); top.appendChild(el('span','wte-pk-name',c.n));
+      if(isCap){
+        var q=el('input','wte-pk-q'); q.type='number'; q.min=PER_COLOR; q.max=hi; q.step=1; q.inputMode='numeric'; q.value=l.q;
+        q.setAttribute('aria-label','How many '+c.n+' caps');
+        q.addEventListener('input',function(){l.q=parseInt(q.value,10)||0;sync(false);});
+        q.addEventListener('blur',function(){if(l.q<PER_COLOR){l.q=PER_COLOR;q.value=PER_COLOR;}sync(false);});
+        top.appendChild(q);
+      }
+      var x=el('button','wte-pk-x','Remove'); x.type='button'; x.setAttribute('aria-label','Remove '+c.n);
+      x.addEventListener('click',function(){lines.splice(n,1);draw();});
+      top.appendChild(x); row.appendChild(top);
+      if(!isCap){
+        var g=el('div','wte-pk-sizes');
+        c.sizes.forEach(function(z){
+          var lab=el('label','wte-pk-sz'+(z[1]==='out'?' out':'')), t=el('span','',z[0]), inp=el('input');
+          inp.type='number'; inp.min=0; inp.step=1; inp.inputMode='numeric'; inp.placeholder='0';
+          inp.value=l.s[z[0]]||''; inp.setAttribute('aria-label',c.n+' size '+z[0]);
+          if(z[1]==='out'){inp.disabled=true;inp.placeholder='Out';}
+          inp.addEventListener('input',function(){var v=parseInt(inp.value,10)||0;if(v>0)l.s[z[0]]=v;else delete l.s[z[0]];sync(false);});
+          lab.appendChild(t); lab.appendChild(inp);
+          if(z[1]==='low') lab.appendChild(el('small','','Low'));
+          g.appendChild(lab);
+        });
+        row.appendChild(g);
+      }
+      ui.lines.appendChild(row);
+    });
+    [].forEach.call(ui.sw.children,function(b,k){b.classList.toggle('picked',lines.some(function(l){return l.c===k;}));});
+    sync(false);
+  }
+  function sync(showAll){
+    var t=total(), p=problems();
+    ui.tot.innerHTML=''; ui.tot.appendChild(document.createTextNode('Total: '));
+    var b=el('b','',String(t)); ui.tot.appendChild(b);
+    ui.tot.appendChild(document.createTextNode(' '+(t===1?one:unit)+(lines.length?' in '+lines.length+' color'+(lines.length===1?'':'s'):'')));
+    ui.err.textContent=showAll?p.join(' '):(p.length&&lines.length?p[0]:'');
+    ui.box.classList.toggle('bad',!!(showAll&&p.length));
+    var qi=$('.product-detail-container input.hl-quantity-input');
+    if(qi&&!p.length&&String(qi.value)!==String(t)) setVal(qi,t);
+    return p;
+  }
+  function save(){
+    var P=get(PICKS)||{}, t=$('.hl-product-detail-product-name'), prev=P[slug];
+    var l=lines.map(function(x){var n=data.colors[x.c].n;return isCap?{n:n,q:+x.q}:{n:n,s:JSON.parse(JSON.stringify(x.s))};});
+    if(prev&&prev.l&&inCart(slug)){   /* same product added again: add the new colors to the old ones */
+      l.forEach(function(x){var o=prev.l.filter(function(y){return y.n===x.n;})[0];
+        if(!o){prev.l.push(x);return;}
+        if(isCap)o.q=(+o.q||0)+x.q; else for(var z in x.s)o.s[z]=(+o.s[z]||0)+x.s[z];});
+      l=prev.l;
+    }
+    P[slug]={t:(t&&t.textContent.trim())||data.title||slug,u:unit,l:l,ts:Date.now()}; put(PICKS,P);
+  }
+  function guard(e){
+    var b=e.target&&e.target.closest&&e.target.closest('.product-detail-container .primary-btn,.product-detail-container .secondary-btn');
+    if(!b||!ui) return;
+    var p=sync(true);
+    if(p.length){e.preventDefault();e.stopImmediatePropagation();ui.box.scrollIntoView({behavior:'smooth',block:'center'});return;}
+    save();
+  }
+  function build(){
+    var qi=$('.product-detail-container input.hl-quantity-input'); if(!qi) return false;
+    var at=qi.closest('.quantity-container')||qi.parentNode.parentNode;
+    limits();
+    var box=el('div','wte-pk'); box.setAttribute('aria-label','Pick your colors');
+    box.appendChild(el('p','wte-pk-k','Colors'));
+    var h=el('p','wte-pk-h','Color: '), cs=el('span','wte-pk-cur','tap a color'); h.appendChild(cs); box.appendChild(h);
+    var sw=el('div','wte-pk-sw');
+    data.colors.forEach(function(c,i){
+      var b=el('button','wte-pk-s'+(avail(c)?'':' out')); b.type='button'; b.title=c.n+(avail(c)?'':' (out of stock)');
+      b.setAttribute('aria-label',c.n+(avail(c)?'':', out of stock')); b.setAttribute('aria-pressed','false');
+      swatchBg(b,c);
+      if(HOVER){ /* desktop only: on phones a hover photo swap would move the swatch under the finger */
+        b.addEventListener('mouseenter',function(){photo(c);});
+        b.addEventListener('mouseleave',function(){photo(cur>=0?data.colors[cur]:null);});
+      }
+      b.addEventListener('click',function(){preview(i);add(i);});
+      sw.appendChild(b);
+    });
+    box.appendChild(sw);
+    box.appendChild(el('p','wte-pk-help',isCap?('Tap each color you want. At least '+PER_COLOR+' caps per color, '+lo+' caps total.'):('Tap each color you want, then enter how many of each size. '+lo+' piece minimum, mix colors and sizes.')));
+    var ln=el('div','wte-pk-lines'), tt=el('p','wte-pk-tot'), er=el('p','wte-pk-err'); er.setAttribute('role','alert');
+    box.appendChild(ln); box.appendChild(tt); box.appendChild(er);
+    at.parentNode.insertBefore(box,at);
+    at.classList.add('wte-pk-hideqty');
+    ui={box:box,sw:sw,cur:cs,lines:ln,tot:tt,err:er};
+    document.addEventListener('click',guard,true);
+    draw();
+    return true;
+  }
+  fetch(BASE+encodeURIComponent(style.replace(/[^A-Z0-9-]/gi,'_'))+'.json',{cache:'no-cache'}).then(function(r){return r.ok?r.json():null;}).then(function(d){
+    if(!d||!d.colors||!d.colors.length) return;
+    if(ONLY[slug]) d.colors=d.colors.filter(function(c){return ONLY[slug].test(c.n);});
+    if(!d.colors.length) return;
+    if(d.updated&&Date.now()-Date.parse(d.updated)>4*864e5) d.colors.forEach(function(c){c.sizes=c.sizes.map(function(z){return [z[0],'unknown'];});}); /* old stock data: show colors, not stock */
+    data=d;
+    var n=0,t=setInterval(function(){n++; if(build()||n>60) clearInterval(t);},250);
+  }).catch(function(){});
+})();
+</script>
+<style id="wte-picker-style">
+.wte-pk{margin:18px 0 14px;padding:18px 0 4px;border-top:1px solid rgba(46,43,40,.15);font-family:'Montserrat',Arial,sans-serif;color:#2E2B28}
+.wte-pk-k{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#5B0A14;margin:0 0 6px;font-weight:600}
+.wte-pk-h{font-size:14px;margin:0 0 10px}.wte-pk-cur{font-weight:600}
+.wte-pk-sw{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.wte-pk-s{position:relative;width:38px;height:38px;border-radius:50%;padding:0;border:1px solid rgba(46,43,40,.3);background:#F5F0E8;overflow:hidden;cursor:pointer;outline-offset:2px}
+.wte-pk-s img,.wte-pk-dot img{width:100%;height:100%;object-fit:cover;display:block}
+.wte-pk-s.on{box-shadow:0 0 0 2px #F5F0E8,0 0 0 4px #5B0A14}
+.wte-pk-s.picked:after{content:'';position:absolute;right:2px;bottom:2px;width:10px;height:10px;border-radius:50%;background:#5B0A14;border:2px solid #F5F0E8}
+.wte-pk-s.out{opacity:.35;cursor:not-allowed}
+.wte-pk-s.out:before{content:'';position:absolute;left:50%;top:-4px;bottom:-4px;width:2px;background:#5B0A14;transform:rotate(45deg)}
+.wte-pk-help{font-size:13px;line-height:1.5;color:#5C544B;margin:0 0 12px}
+.wte-pk-line{border:1px solid rgba(46,43,40,.15);padding:10px 12px;margin:0 0 8px}
+.wte-pk-lt{display:flex;align-items:center;gap:10px}
+.wte-pk-dot{width:26px;height:26px;border-radius:50%;overflow:hidden;flex:none;border:1px solid rgba(46,43,40,.25);background:#F5F0E8}
+.wte-pk-name{flex:1;font-size:14px;font-weight:600;min-width:0}
+.wte-pk-q{width:76px;padding:8px;border:1px solid rgba(46,43,40,.3);background:transparent;font:15px 'Montserrat',Arial,sans-serif;color:#2E2B28;text-align:center}
+.wte-pk-x{border:0;background:none;color:#5B0A14;font:600 11px 'Montserrat',Arial,sans-serif;letter-spacing:1px;text-transform:uppercase;cursor:pointer;padding:6px 2px}
+.wte-pk-sizes{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 2px}
+.wte-pk-sz{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:600}
+.wte-pk-sz input{width:52px;padding:7px 4px;border:1px solid rgba(46,43,40,.3);background:transparent;font:14px 'Montserrat',Arial,sans-serif;color:#2E2B28;text-align:center}
+.wte-pk-sz.out{opacity:.45}.wte-pk-sz small{font-size:10px;color:#5B0A14;font-weight:600}
+.wte-pk-tot{font-size:14px;margin:10px 0 4px}
+.wte-pk-err{font-size:13px;color:#5B0A14;font-weight:600;margin:0 0 8px;min-height:1px}
+.wte-pk.bad .wte-pk-err{background:rgba(91,10,20,.06);padding:8px 10px}
+.wte-pk-hideqty{position:absolute !important;left:-9999px !important;opacity:0 !important;pointer-events:none !important}
+@media (max-width:767px){.wte-pk-s{width:42px;height:42px}.wte-pk-sz input{width:48px}}
+</style>

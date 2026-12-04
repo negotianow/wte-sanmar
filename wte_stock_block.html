@@ -1,0 +1,56 @@
+<script id="wte-stock">
+/* Wild Texas: SanMar stock on apparel product pages (owner request Nov 2026).
+   Reads inventory.json (refreshed hourly from SanMar, see sync_inventory.py) and
+   shows which colors and sizes are in stock for the style on this page. The style
+   comes from "Style XXXX" in the product description. Caps are skipped (not SanMar). */
+(function(){
+  var URL='__INVENTORY_URL__';            /* e.g. https://USER.github.io/REPO/inventory.json */
+  var data=null, done=false;
+  function styleOnPage(){
+    var d=document.querySelector('.hl-product-detail-description, .product-description, .product-detail-container');
+    var m=d&&d.textContent.match(/Style\s+([A-Z0-9]{3,12})\b/i);
+    return m?m[1].toUpperCase():null;
+  }
+  function ago(iso){var m=Math.round((Date.now()-Date.parse(iso))/60000);return m<60?m+' min ago':Math.round(m/60)+' hr ago';}
+  function render(style,colors){
+    var box=document.createElement('div');box.className='wte-stock';
+    box.innerHTML='<p class="wte-stock-k">Stock check</p><p class="wte-stock-p">Live from our supplier, updated '+ago(data.updated)+'. We confirm stock again with your proof.</p>'+
+      '<label class="wte-stock-l" for="wte-stock-c">Color</label><select id="wte-stock-c"></select><div class="wte-stock-sz"></div>'+
+      '<p class="wte-stock-key"><span class="in"></span>In stock <span class="low"></span>Low <span class="out"></span>Out</p>';
+    var sel=box.querySelector('select'), sz=box.querySelector('.wte-stock-sz');
+    Object.keys(colors).forEach(function(c){var o=document.createElement('option');o.value=c;o.textContent=c+(Object.values(colors[c]).every(function(v){return v==='out';})?' (out of stock)':'');sel.appendChild(o);});
+    function show(){sz.innerHTML='';var s=colors[sel.value];Object.keys(s).forEach(function(z){var b=document.createElement('span');b.className='wte-stock-b '+s[z];b.textContent=z;b.title=z+': '+(s[z]==='in'?'in stock':s[z]==='low'?'low stock':'out of stock');sz.appendChild(b);});}
+    sel.addEventListener('change',show);show();
+    return box;
+  }
+  function run(){
+    if(done||!/\/product\//.test(location.pathname)) return true;
+    var c=document.querySelector('.product-detail-container'); if(!c||!data) return false;
+    var style=styleOnPage(); if(!style){done=true;return true;}
+    var colors=data.styles&&data.styles[style]; if(!colors){done=true;return true;}
+    var at=document.querySelector('.wte-logo-note')||c;
+    at.parentNode.insertBefore(render(style,colors),at.nextSibling); done=true; return true;
+  }
+  if(!/\/product\//.test(location.pathname)||URL.indexOf('__')===0) return;
+  fetch(URL,{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    if(!j||!j.updated||Date.now()-Date.parse(j.updated)>36*3600*1000) return;   /* hide if the data is over 36 hours old */
+    data=j; var n=0,t=setInterval(function(){n++; if(run()||n>40) clearInterval(t);},500);
+  }).catch(function(){});
+})();
+</script>
+<style id="wte-stock-style">
+.wte-stock{max-width:760px;margin:24px 0 8px;padding:24px 0 0;border-top:1px solid rgba(46,43,40,.15);font-family:'Montserrat',Arial,sans-serif;text-align:left}
+.wte-stock-k{font-size:12px;letter-spacing:3px;text-transform:uppercase;color:#5B0A14;margin:0 0 8px}
+.wte-stock-p{font-size:15px;line-height:1.6;color:#5C544B;margin:0 0 14px;font-weight:400 !important}
+.wte-stock-l{display:block;font-size:12px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#2E2B28;margin:0 0 6px}
+.wte-stock select{width:100%;max-width:360px;padding:10px 12px;border:1px solid #E6DCCB;background:#fff;color:#2E2B28;font:15px 'Montserrat',Arial,sans-serif;margin:0 0 14px}
+.wte-stock-sz{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.wte-stock-b{min-width:48px;padding:8px 10px;text-align:center;font-size:13px;font-weight:600;border:1px solid #E6DCCB;color:#2E2B28;background:#F5F0E8}
+.wte-stock-b.in{border-color:#2E7D4F;box-shadow:inset 0 -3px 0 #2E7D4F}
+.wte-stock-b.low{border-color:#B7791F;box-shadow:inset 0 -3px 0 #B7791F}
+.wte-stock-b.out{color:#9A9088;text-decoration:line-through;background:#EEE8DE}
+.wte-stock-key{font-size:12px;color:#5C544B;margin:0}
+.wte-stock-key span{display:inline-block;width:10px;height:10px;margin:0 6px 0 14px;vertical-align:-1px}
+.wte-stock-key span:first-child{margin-left:0}
+.wte-stock-key .in{background:#2E7D4F}.wte-stock-key .low{background:#B7791F}.wte-stock-key .out{background:#C9C0B5}
+</style>
