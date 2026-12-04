@@ -1,0 +1,21 @@
+# Temporary: checks that publishing to GitHub Pages works before the SanMar login is saved. Delete after.
+name: Pages test (temporary)
+on: workflow_dispatch
+permissions: {contents: read, pages: write, id-token: write}
+concurrency: {group: pages, cancel-in-progress: true}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    environment: {name: github-pages}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install paramiko==3.5.0 && python -c "import paramiko; print('paramiko', paramiko.__version__)"
+      - run: python -c "import sync_catalog, sync_inventory; print('scripts import ok')"
+      - run: |
+          mkdir -p site/catalog
+          echo '{"updated":"","styles":[],"missing":[],"note":"placeholder until the SanMar login is saved"}' > site/catalog/index.json
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: site}
+      - uses: actions/deploy-pages@v5
