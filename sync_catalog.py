@@ -126,11 +126,20 @@ def build(sdl_text, dip_text):
     caps = {s.upper() for s in CAPS}
     qty = stock(dip_text, want)
     styles = {}
-    for r in csv.DictReader(io.StringIO(sdl_text)):
-        r = {(k or "").strip().upper().replace(" ", ""): (v or "").strip() for k, v in r.items()}
+    first = sdl_text.split("\n", 1)[0]
+    delim = max([",", "|", "\t"], key=first.count)
+    reader = csv.DictReader(io.StringIO(sdl_text), delimiter=delim)
+    print("SDL: delimiter %r, %d columns: %s" % (delim, len(reader.fieldnames or []), ", ".join(reader.fieldnames or [])))
+    extra = matched = 0
+    for r in reader:
+        if None in r:
+            extra += 1      # row has more fields than the header; ignore the extras
+        r = {k.strip().upper().replace(" ", ""): (v.strip() if isinstance(v, str) else "")
+             for k, v in r.items() if isinstance(k, str)}
         s = r.get("STYLE#", "").upper()
         if s not in want:
             continue
+        matched += 1
         if r.get("PRODUCT_STATUS", "").lower().startswith("discontinued"):
             continue
         st = styles.setdefault(s, {"style": s, "title": r.get("PRODUCT_TITLE", ""), "colors": {}})
@@ -152,6 +161,7 @@ def build(sdl_text, dip_text):
         if q is None:
             q = qty.get((s, r.get("SANMAR_MAINFRAME_COLOR", "").lower(), size))
         c["sizes"][size] = "unknown" if q is None else ("out" if q == 0 else ("low" if q < LOW_BELOW else "in"))
+    print("SDL: %d rows for our styles, %d rows had extra fields" % (matched, extra))
     rank = lambda z: SIZE_ORDER.index(z) if z in SIZE_ORDER else 99
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     out = {}
