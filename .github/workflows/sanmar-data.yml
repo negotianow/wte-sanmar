@@ -1,6 +1,7 @@
 # Wild Texas Embroidery: SanMar data for the website, refreshed every hour and published with GitHub Pages.
 #   site/inventory.json        stock for the "Stock check" box on apparel pages
 #   site/catalog/<STYLE>.json  colors, photos, swatches and stock for the color picker
+#   static/catalog/<STYLE>.json  fixed color lists for caps SanMar does not carry (copied into site/catalog)
 # One-time setup:
 #   Repo settings > Secrets and variables > Actions: add SANMAR_SFTP_USER and SANMAR_SFTP_PASSWORD.
 #   Repo settings > Pages: Source = GitHub Actions.
@@ -57,6 +58,9 @@ jobs:
           mkdir -p site
           python sync_catalog.py --sdl-cache sdl/SanMar_SDL_N.csv --save-dip dip.txt --out site/catalog
           python sync_inventory.py --dip dip.txt --out site/inventory.json
+          # Caps SanMar does not carry (YP Classics 6006 and 6506, OTTO 31-069) use fixed color lists from static/catalog.
+          # SanMar data always wins if a style ever shows up in both.
+          for f in static/catalog/*.json; do [ -e "site/catalog/$(basename "$f")" ] || cp "$f" site/catalog/; done
         env:
           SANMAR_SFTP_USER: ${{ secrets.SANMAR_SFTP_USER }}
           SANMAR_SFTP_PASSWORD: ${{ secrets.SANMAR_SFTP_PASSWORD }}
