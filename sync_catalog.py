@@ -6,7 +6,7 @@ Reads two SanMar files from the SanMar FTP (SFTP, port 2200):
   sanmar_dip.txt    (hourly)   stock by warehouse
 and writes one small file per style:  catalog/<STYLE>.json
   {"style":"112","title":"...","updated":"...","colors":[
-     {"n":"Black","sw":"<swatch url>","img":"<photo url>","sizes":[["OSFA","in"]]}, ...]}
+     {"n":"Black","sw":"<swatch url>","img":"<photo url>","bk":"<back photo url>","sizes":[["OSFA","in"]]}, ...]}
 Stock is published as "in", "low" or "out" only, never raw quantities.
 
 Run:  python sync_catalog.py                                (downloads both files)
@@ -146,7 +146,7 @@ def build(sdl_text, dip_text):
         name = r.get("COLOR_NAME") or r.get("CATALOG_COLOR") or ""
         if not name:
             continue
-        c = st["colors"].setdefault(name, {"n": name, "sw": "", "img": "", "sizes": {}})
+        c = st["colors"].setdefault(name, {"n": name, "sw": "", "img": "", "bk": "", "sizes": {}})
         if not c["sw"]:
             c["sw"] = _url(r.get("COLOR_SQUARE_IMAGE"), SWATCH_BASE) or _url(r.get("COLOR_SWATCH_IMAGE"), SWATCH_BASE)
         if not c["img"]:
@@ -155,6 +155,12 @@ def build(sdl_text, dip_text):
                 u = _url(r.get(f))
                 if u:
                     c["img"] = u; break
+        if not c["bk"]:          # back photo, for the product page gallery
+            back = ("BACK_FLAT_IMAGE_URL", "BACK_MODEL_IMAGE_URL") if s in caps else ("BACK_MODEL_IMAGE_URL", "BACK_FLAT_IMAGE_URL")
+            for f in back:
+                u = _url(r.get(f))
+                if u:
+                    c["bk"] = u; break
         size = (r.get("SIZE") or "OSFA").upper()
         # match stock by full color name or SanMar's short color code
         q = qty.get((s, name.lower(), size))
