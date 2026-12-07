@@ -68,4 +68,12 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with: {path: site}
       - if: steps.login.outputs.ok == '1'
+        id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      # Now and then GitHub can't find the files it was just handed ("No artifacts named github-pages").
+      # That is a GitHub glitch, not a data problem. Wait a minute and publish once more before calling the run failed.
+      - if: steps.login.outputs.ok == '1' && steps.deploy.outcome == 'failure'
+        run: sleep 60
+      - if: steps.login.outputs.ok == '1' && steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
